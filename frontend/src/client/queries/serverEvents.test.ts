@@ -358,3 +358,39 @@ it('refreshes task details and marks board membership stale after reconnecting',
 	expect(client.getQueryState(boardKey)?.isInvalidated).toBe(true)
 	expect(client.getQueryState(taskKeys.detail(1))?.isInvalidated).toBe(true)
 })
+
+it('parses a project task change and rejects unusable ids', () => {
+	expect(parseServerCacheEvent('project.tasks.changed', {project_id: 2, task_id: 5, doer_id: 7}, 7)).toEqual({
+		kind: 'projectTasks',
+		projectId: 2,
+		taskId: 5,
+	})
+	expect(parseServerCacheEvent('project.tasks.changed', {project_id: 0, task_id: 5}, 7)).toBeNull()
+	expect(parseServerCacheEvent('project.tasks.changed', {project_id: 2}, 7)).toBeNull()
+	expect(parseServerCacheEvent('project.tasks.changed', {project_id: '2', task_id: 5}, 7)).toBeNull()
+})
+
+it('refetches the open board of the changed project, not open boards of other projects', async () => {
+	const client = new QueryClient()
+	const ownBoard = kanbanKeys.board(2, 10)
+	const otherBoard = kanbanKeys.board(3, 11)
+	const fetched: string[] = []
+	const observe = (key: readonly unknown[], name: string) => new QueryObserver(client, {
+		queryKey: key,
+		queryFn: async () => {
+			fetched.push(name)
+			return {buckets: []}
+		},
+		staleTime: Infinity,
+	}).subscribe(() => {})
+	const stopOwn = observe(ownBoard, 'own')
+	const stopOther = observe(otherBoard, 'other')
+	await vi.waitFor(() => expect(fetched.sort()).toEqual(['other', 'own']))
+	fetched.length = 0
+
+	const event = parseServerCacheEvent('project.tasks.changed', {project_id: 2, task_id: 5, doer_id: 1}, 7)!
+	await client.getMutationCache().build(client, serverCacheEventMutationOptions()).execute(event)
+	await vi.waitFor(() => expect(fetched).toEqual(['own']))
+	stopOwn()
+	stopOther()
+})

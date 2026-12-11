@@ -165,6 +165,7 @@ it('unsubscribes every event when the scope is disposed', () => {
 		'timer.updated',
 		'timer.deleted',
 		'notification.created',
+		'project.tasks.changed',
 	])
 	wrapper.unmount()
 	expect(ws.unsubscribed).toEqual([
@@ -172,5 +173,6 @@ it('unsubscribes every event when the scope is disposed', () => {
 		'timer.updated',
 		'timer.deleted',
 		'notification.created',
+		'project.tasks.changed',
 	])
 })

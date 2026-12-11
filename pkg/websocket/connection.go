@@ -339,6 +339,8 @@ var validEvents = map[string]bool{
 	"timer.created":        true,
 	"timer.updated":        true,
 	"timer.deleted":        true,
+	// Live board updates: "a task in a project you can read changed".
+	EventProjectTasksChanged: true,
 }
 
 func isValidEvent(event string) bool {

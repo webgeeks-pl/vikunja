@@ -16,6 +16,7 @@ import {
 import {notificationKeys} from './notifications'
 import {commentKeys} from './comments'
 import {taskKeys} from './tasks'
+import {kanbanKeys} from './kanban'
 import {
 	invalidateTaskMembership,
 	taskQueryKeys,
@@ -26,6 +27,7 @@ export const CACHE_EVENTS = [
 	'timer.updated',
 	'timer.deleted',
 	'notification.created',
+	'project.tasks.changed',
 ] as const
 
 export type ServerCacheEventName = typeof CACHE_EVENTS[number]
@@ -39,6 +41,11 @@ export type ServerCacheEvent =
 	| {
 		kind: 'notifications',
 		taskId?: number,
+	}
+	| {
+		kind: 'projectTasks',
+		projectId: number,
+		taskId: number,
 	}
 	| {
 		kind: 'subscribed',
@@ -71,6 +78,16 @@ export function parseServerCacheEvent(
 		if (taskId === undefined && !(typeof data.id === 'number' && data.id > 0)) return null
 		return {
 			kind: 'notifications',
+			taskId,
+		}
+	}
+	if (event === 'project.tasks.changed') {
+		const {project_id: projectId, task_id: taskId} = data
+		if (typeof projectId !== 'number' || projectId <= 0) return null
+		if (typeof taskId !== 'number' || taskId <= 0) return null
+		return {
+			kind: 'projectTasks',
+			projectId,
 			taskId,
 		}
 	}
@@ -123,6 +140,14 @@ export function serverCacheEventMutationOptions() {
 					]),
 				])
 			}
+			if (event.kind === 'projectTasks') {
+				// A task in this project changed somewhere else (another user, the API, an automation):
+				// refetch the boards and lists of that project that are on screen.
+				return Promise.all([
+					client.invalidateQueries({queryKey: [...kanbanKeys.all, event.projectId], refetchType: 'active'}),
+					invalidateTaskMembership(client, event.taskId, 'active'),
+				])
+			}
 			if (event.kind === 'subscribed') {
 				// Data that arrived before the subscribe frames went out may have missed an event nobody saw.
 				return client.invalidateQueries({
@@ -137,6 +162,8 @@ export function serverCacheEventMutationOptions() {
 				client.invalidateQueries({queryKey: commentKeys.all}),
 				client.invalidateQueries({queryKey: taskKeys.details}),
 				invalidateTaskMembership(client),
+				// Board changes may have been missed while disconnected.
+				client.invalidateQueries({queryKey: kanbanKeys.all, refetchType: 'active'}),
 			])
 		},
 		toastError: () => false,

@@ -57,6 +57,13 @@ func getUserIDsWithProjectAccess(s *xorm.Session, projectID int64) (uids []int64
 	return getUserIDsWithProjectAccessFiltered(s, projectID, nil)
 }
 
+// GetUserIDsWithProjectAccess returns the ids of all users who can read the project
+// (owners of the project or a parent, direct shares and team shares).
+// Exported for the WebSocket live-update listener.
+func GetUserIDsWithProjectAccess(s *xorm.Session, projectID int64) ([]int64, error) {
+	return getUserIDsWithProjectAccess(s, projectID)
+}
+
 func getUserIDsWithProjectAccessFiltered(s *xorm.Session, projectID int64, teamFilter func(teamID int64) (bool, error)) (uids []int64, err error) {
 	userids := []*ProjectUIDs{}
 
